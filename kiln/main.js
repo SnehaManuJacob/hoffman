@@ -43,18 +43,18 @@ const ring = createRing(document.getElementById('ring-canvas'), {
 });
 
 /**
- * The intro (views/intro.js). Skipped for prefers-reduced-motion and for
- * viewports too small to read an orbiting establishing shot comfortably —
- * both land straight on the same end state the animated version settles
- * into (the bare kiln, dashboard chrome still hidden by body.pre-reveal),
- * just without the camera move. Collapsing #intro to nothing rather than
- * merely not animating it: a visitor who has asked for reduced motion
- * should not also have to scroll through 900vh of a frozen opening shot to
- * get to the kiln.
+ * The intro (views/intro.js). Skipped only for prefers-reduced-motion, which
+ * lands straight on the same end state the animated version settles into (the
+ * bare kiln, dashboard chrome still hidden by body.pre-reveal), just without
+ * the camera move. Collapsing #intro to nothing rather than merely not
+ * animating it: a visitor who has asked for reduced motion should not also
+ * have to scroll through 900vh of a frozen opening shot to get to the kiln.
+ *
+ * Phones get it too: the camera frames the compound for an upright screen
+ * (intro.js, portraitness) and style.css lays the words out around it.
  */
 const introSection = document.getElementById('intro');
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  || window.innerWidth < 560;
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // The site bar: the four pages. It opens on the intro's clay unless the
 // intro is skipped, and steps aside while the story scrolls (nav.js).

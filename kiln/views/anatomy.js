@@ -849,21 +849,25 @@ export function createAnatomy({ sectionEl, ring, run }) {
     const near = !narrow && fireFit > fit ? held : 0;
     const zoom = fit + (fireFit - fit) * near;
     if (narrow) {
-      // On a phone the panels are above and below, not beside: from the fire
-      // on, the kiln eases into the gap between the panel along the top and
-      // the note along the bottom, made small enough to fit it, so the panel
-      // never covers the chamber that is firing.
-      const topY = margin + (panel ?? compute).offsetHeight + 12;
+      // On a phone the panels are above and below, not beside: the kiln sits
+      // in the gap above the note, and in the two steps with a panel it eases
+      // into the gap between that panel along the top and the note, made
+      // small enough to fit, so nothing covers the chamber that is firing.
+      const heldN = panel ? smooth(0, 0.14 * k, f) * fadeOut : 0;
+      const topY = margin + (panel ? panel.offsetHeight + 22 : 0) * heldN;   // 22: the chamber numbers outside the kiln
       // The last step hangs a temperature under the kiln: room for it too.
-      const botY = h - card.offsetHeight - margin - (isRecover ? 56 : 12);
+      const botY = h - card.offsetHeight - margin - (isRecover ? 56 : isFire ? 24 : 12);
       const room = Math.max(80, botY - topY);
       const b = ring.path.bounds;
       const halfBand = ring.kilnShare() * Math.abs(ring.camera.right) - (b.maxX - b.minX) / 2;
       const kilnH = ((b.maxZ - b.minZ) / 2 + halfBand) / Math.abs(ring.camera.top) * h;   // px, at zoom 1
       const gapFit = Math.min(fit, room / Math.max(1, kilnH));
-      const zoomN = fit + (gapFit - fit) * held;
-      const panY = ((topY + botY) / 2 - h / 2) * held;
-      ring.setZoom(1 + (zoomN - 1) * settle, 0, panY * settle);
+      // Up from the intro's centre as the first note arrives, and back after
+      // the last: 0 at both ends, so the two kilns meet in one place.
+      const up = smooth(0, SETTLE_VH, scrolled) * (1 - smooth(steps + TAIL_VH * 0.5, steps + TAIL_VH, scrolled));
+      const zoomN = fit + (gapFit - fit) * up;
+      const panY = ((topY + botY) / 2 - h / 2) * up;
+      ring.setZoom(1 + (zoomN - 1) * settle, 0, panY);
     } else {
       ring.setZoom(1 + (zoom - 1) * settle, ((card.offsetWidth - pw) / 2) * near);
     }

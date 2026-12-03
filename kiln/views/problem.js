@@ -1158,7 +1158,7 @@ export function createProblem({ sectionEl, ring, run, followScroll = true }) {
     // width the drawing gave its row (transform.js: min(62% of the width,
     // 1040 px)), and offset so the row sits where the drawing put it (44%
     // down the screen, not the middle). Screen-up is world -Z, as above.
-    const rowW = Math.min(lastW * 0.62, 1040);
+    const rowW = lastW <= 720 ? lastW * 0.68 : Math.min(lastW * 0.62, 1040);   // 720: transform.js, phone
     const tanH = Math.tan(THREE.MathUtils.degToRad(END_FOV / 2));
     // (transform.js draws the plan at rowW * 1.04 px for the 12.8 m row, so
     // the bay centres fall where the diagram's bay centres were.)
@@ -1342,6 +1342,7 @@ export function createProblem({ sectionEl, ring, run, followScroll = true }) {
     const on = scrolled > -2 && scrolled < total + 100;
     const target = Math.min(scrolled, total);
     pin.style.visibility = on ? 'visible' : 'hidden';
+    pin.classList.toggle('is-off', !on);   // and everything in it (style.css)
     if (!on) { sv = null; sw = null; return; }
     // The scroll is followed by a critically damped spring (position and
     // velocity), not a plain ease: a plain ease jumps to full speed the

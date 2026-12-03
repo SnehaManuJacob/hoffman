@@ -25,6 +25,28 @@ const cache = new Map();
 const progress = new Map();
 
 /**
+ * On a phone, no texture is wider than PHONE_MAX. A 4096-pixel one takes some
+ * 85 MB of graphics memory, the story draws two models, and a phone's browser
+ * closes a tab that asks for too much. The model is a few hundred pixels wide
+ * there, so the detail lost could not have been seen.
+ */
+const PHONE_MAX = 2048;
+const SMALL_SCREEN = window.matchMedia('(pointer: coarse)').matches
+  && Math.min(window.screen.width, window.screen.height) < 600;
+
+function shrink(tex) {
+  const img = tex.image;
+  const k = PHONE_MAX / Math.max(img?.width || 0, img?.height || 0);
+  if (!(k < 1)) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.width * k);
+  canvas.height = Math.round(img.height * k);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  tex.image = canvas;
+  img.close?.();               // an ImageBitmap: give its memory back now
+}
+
+/**
  * @param {string} url
  * @param {(fraction: number) => void} [onProgress]  download progress, 0..1.
  *   Called at once with how far it already is, so a second caller (or one
@@ -46,6 +68,7 @@ export function loadModel(url, onProgress) {
       const meshes = [];
       gltf.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
       const textures = [...new Set(meshes.map((m) => m.material.map).filter(Boolean))];
+      if (SMALL_SCREEN) for (const tex of textures) shrink(tex);
       return { gltf, meshes, textures };
     }));
   }

@@ -658,6 +658,7 @@ export function createLogic({ sectionEl, ring, run }) {
     const { scrolled } = measure();
     const on = scrolled > 0 && scrolled < total + 1;
     pin.style.visibility = on ? 'visible' : 'hidden';
+    pin.classList.toggle('is-off', !on);   // and everything in it (style.css)
     if (!on) return;
 
     const w = pin.clientWidth; const h = pin.clientHeight;

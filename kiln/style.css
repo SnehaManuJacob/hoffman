@@ -301,6 +301,43 @@ td, output, .clock-value, .fuel-value, .src-value, .debug-summary {
   pointer-events: none;
 }
 
+/*
+ * A phone held upright: the model has the upper half of the screen
+ * (views/intro.js, TALL) and the words the lower. The place tag moves to the
+ * question's own left edge, under the bar; the statement docks along the
+ * bottom at full width, where the tour's notes are about to be.
+ */
+@media (max-width: 719.98px) and (orientation: portrait) {
+  .intro-copy { bottom: calc(env(safe-area-inset-bottom) + 4rem); }
+  .intro-title { font-size: clamp(1.25rem, 7.2vw, 2.6rem); }
+  .intro-sub { font-size: 1rem; }
+  .intro-place-wrap {
+    top: calc(var(--nav-h, 3.5rem) + var(--space-3));
+    right: auto;
+    left: clamp(var(--space-4), 5vw, 6rem);
+  }
+  .intro-brief {
+    top: auto;
+    right: 1rem;
+    bottom: 1rem;
+    left: 1rem;
+    max-width: none;
+    padding: var(--space-5);
+    font-size: 1.0625rem;
+  }
+}
+
+/* A phone held sideways: little height, so the words shrink to a strip along
+   the bottom, under the wall, with the cue back at the line's right end. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .intro-copy { bottom: 0.9rem; gap: var(--space-1); }
+  .intro-title { font-size: clamp(1rem, 2.6vw, 1.4rem); }
+  .intro-sub { max-width: none; padding-right: 8.5rem; font-size: 0.8125rem; line-height: 1.3; }
+  .intro-cue { top: auto; right: 0; bottom: 0; left: auto; }
+  .intro-place-wrap { top: calc(var(--nav-h, 3.5rem) + var(--space-1)); }
+  .intro-brief { padding: var(--space-4); font-size: 0.9375rem; }
+}
+
 /* Words not reached yet are faint, not absent: the reader can see how much
    is left, and the paragraph keeps its shape as it fills in. */
 .intro-brief .word {
@@ -853,6 +890,20 @@ td, output, .clock-value, .fuel-value, .src-value, .debug-summary {
   .anatomy-compute,
   .anatomy-recover { width: calc(100vw - 2rem); }
   .anatomy-figure { display: none; }
+  .anatomy-card { padding: var(--space-4) var(--space-5); }
+  .anatomy-foot { margin-top: var(--space-3); }
+}
+/* With a phone browser's own bars up there is little height left for the kiln
+   between the fire's panel and its note: the panel closes up. */
+@media (max-width: 719.98px) and (max-height: 760px) {
+  .compute-clock { width: 3.2rem; height: 3.2rem; }
+  .compute-rail, .compute-table { margin-top: var(--space-2); }
+  .rail-cell { height: 1.25rem; }
+  .compute-rows li { padding: 0; font-size: 0.75rem; line-height: 1.25; }
+  .anatomy-compute, .anatomy-recover { padding-block: var(--space-3); }
+  .anatomy-compute .compute-note, .anatomy-recover .compute-note { margin-top: var(--space-2); }
+  .anatomy-title { margin-bottom: var(--space-2); }
+  .anatomy-text { font-size: 0.9375rem; line-height: 1.45; }
 }
 
 /* --------------------------------------------------------------------------
@@ -1175,6 +1226,13 @@ td, output, .clock-value, .fuel-value, .src-value, .debug-summary {
 .pb-tc-here { margin: var(--space-3) 0 0; color: var(--pb-ink-soft); font-size: 0.95rem; line-height: 1.45; text-wrap: pretty; }
 .pb-tc-here b { color: #B46AFF; font-weight: 700; margin-right: 0.15em; }
 
+/* A scene that is off hides everything in it. Hiding the pin alone is not
+   enough: its parts are set visible one by one as the scroll reaches them,
+   and a child's own "visible" beats its parent's "hidden". After a jump (Back
+   to the start) the closing question, fixed to the screen, stayed on it. */
+.problem-pin.is-off *,
+.logic-pin.is-off * { visibility: hidden !important; }
+
 /* The closing line: out of the corner, centred under the drawing, wide,
    with no slip behind it (the drawing's dark paper is enough). */
 .pb-copy.pb-copy--finale {
@@ -1386,6 +1444,21 @@ td, output, .clock-value, .fuel-value, .src-value, .debug-summary {
 .pb-term.is-lit { background: rgba(180, 106, 255, 0.28); box-shadow: inset 0 0 0 1px rgba(180, 106, 255, 0.7); }
 .pb-term.is-now { background: #B46AFF; color: #1d1030; box-shadow: 0 0 0 4px rgba(180, 106, 255, 0.25); }
 
+/* Phones: the dryer's small print, sized for a bay a few dozen pixels wide
+   and a table whose cells wrap (views/transform.js). */
+@media (max-width: 720px) {
+  .pb-transform .pb7-role.is-small { font-size: 9.5px; letter-spacing: 0.04em; paint-order: stroke; stroke: #2a2420; stroke-width: 3.5px; stroke-linejoin: round; }
+  .pb-transform .pb7-role.is-mid { text-anchor: middle; }
+  .pb-transform .pb8-cell { font-size: 12.5px; }
+  .pb-transform .pb8-head { font-size: 13px; }
+  .pb-transform .pb8-tag { font-size: 9.5px; }
+  .pb-transform .pb6-label { font-size: 11px; letter-spacing: 0.02em; }
+  /* On the table's flat panel the labels need no halo: it read as a smudge. */
+  .pb-transform .pb8-table .pb6-label { stroke: none; }
+  .pb-transform .pb8-table .pb8-cell { font-size: 13px; }
+  .pb-transform .pb8-table .pb8-cell.is-kiln { fill: #c9c4bb; }
+}
+
 /* Narrow screens: the bars go up under the day count, out of the words' way. */
 @media (max-width: 720px) {
   .pb-bars { top: calc(clamp(1rem, 5vh, 3rem) + 5.2rem); bottom: auto; }
@@ -1526,7 +1599,11 @@ td, output, .clock-value, .fuel-value, .src-value, .debug-summary {
 .story-restart:focus-visible { outline: 2px solid var(--on-ground); outline-offset: 3px; border-radius: 2px; }
 @media (max-width: 760px) {
   .story-doors { grid-template-columns: 1fr; }
-  .story-door { min-height: 0; padding: var(--space-5); }
+  .story-door { min-height: 0; padding: var(--space-4) var(--space-5); gap: var(--space-2); }
+  .story-doors { gap: var(--space-3); margin-top: var(--space-5); }
+  .story-next-mark { margin-bottom: var(--space-2); }
+  /* The bar comes back at the foot of the page: the heading clears it. */
+  .story-next { padding: calc(var(--nav-h, 3.5rem) + 1.25rem) 1rem 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .story-door { transition: none; }

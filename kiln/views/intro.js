@@ -99,6 +99,43 @@ const CAM = {
 };
 
 /**
+ * UPRIGHT SCREENS. The camera's fov is vertical, so a phone held upright
+ * keeps the height of every shot and loses its sides: the opening showed half
+ * a sign and a truck. Each waypoint therefore names how much of the scene has
+ * to fit ACROSS the screen, in metres, and the camera steps back until it
+ * does (see fitRadius). Wide screens already show more than that, so nothing
+ * changes for them.
+ *
+ * Stepping back leaves a tall frame mostly empty, so the opening looks down a
+ * little more steeply and at the sign, and the whole picture is moved up the
+ * screen to leave the words clear ground. How far, and whether it must also
+ * shrink, is measured from the words themselves (measureBand): a browser's
+ * own bars take a fifth of a phone's height, so no fixed numbers fit them all.
+ * The move is a lens shift, so the perspective is untouched; it is gone by
+ * the end of the descent, where the hand-off has to line up exactly.
+ */
+const TALL = {
+  startWidth: 36,
+  riseWidth: 58,
+  cutWidth: 40,
+  startElevation: deg(21),
+  lookAtStart: new THREE.Vector3(-7.5, 1.5, -2),
+  // The opening picture, roof ridges to the foot of the wall, when startWidth
+  // fits across: its height, and how far its middle falls below the screen's,
+  // both as shares of the screen's width.
+  pictureHeight: 0.82,
+  pictureDrop: 0.047,
+  holdShift: 0.13,     // during the statement, as a share of the screen's height
+};
+
+/** How upright the screen is: 0 from square and wider, 1 at a phone's shape. */
+const tallness = (aspect) => Math.min(1, Math.max(0, (1 - aspect) / (1 - 0.56)));
+
+/** The distance at which `width` metres fit across, or `base` if that is further. */
+const fitRadius = (base, width, fov, aspect) =>
+  Math.max(base, width / 2 / (Math.tan(deg(fov) / 2) * aspect));
+
+/**
  * Phase boundaries in scroll progress. Overlaps are deliberate: each move
  * starts before the last one has fully settled, so the camera never stops.
  */
@@ -577,7 +614,24 @@ export function createIntro({ sectionEl, canvas, ring = null, copyEl = null, pla
     renderer.setSize(cw, ch, false);
     camera.aspect = cw / ch;
     camera.updateProjectionMatrix();
+    measureBand();
   }
+
+  // The clear strip between the place tag and the question, on an upright
+  // screen: how much the opening picture shrinks to fit it, and how far up it
+  // moves to sit in its middle. Measured when the layout changes, never per
+  // frame.
+  const band = { scale: 1, shift: 0 };
+  function measureBand() {
+    if (!copyEl || !placeEl) return;
+    const cw = canvas.clientWidth || 1;
+    const ch = canvas.clientHeight || 1;
+    const top = placeEl.offsetTop + placeEl.offsetHeight;
+    const bottom = copyEl.offsetTop;
+    band.scale = Math.min(1, Math.max(0.6, (bottom - top) / (TALL.pictureHeight * cw)));
+    band.shift = Math.max(0, (ch / 2 + TALL.pictureDrop * cw * band.scale - (top + bottom) / 2) / ch);
+  }
+  if (copyEl) new ResizeObserver(measureBand).observe(copyEl);   // fonts in, lines re-wrapped
 
   let donePainting = false;
 
@@ -621,11 +675,15 @@ export function createIntro({ sectionEl, canvas, ring = null, copyEl = null, pla
     const d = eased(p, PHASE.descend);
 
     const azimuth = lerp(CAM.startAzimuth, CAM.endAzimuth, o);
-    let elevation = lerp(CAM.startElevation, CAM.riseElevation, r);
+    const tall = tallness(camera.aspect);
+    let elevation = lerp(lerp(CAM.startElevation, TALL.startElevation, tall), CAM.riseElevation, r);
     elevation = lerp(elevation, CAM.cutElevation, l);
     elevation = lerp(elevation, Math.PI / 2, d);
-    let radius = lerp(CAM.startRadius, CAM.riseRadius, r);
-    radius = lerp(radius, CAM.cutRadius, l);
+    const fit = (base, width, fov) => fitRadius(base, width, fov, camera.aspect);
+    let radius = lerp(
+      fit(CAM.startRadius, TALL.startWidth / lerp(1, band.scale, tall), CAM.startFov),
+      fit(CAM.riseRadius, TALL.riseWidth, CAM.riseFov), r);
+    radius = lerp(radius, fit(CAM.cutRadius, TALL.cutWidth, CAM.riseFov), l);
     radius = lerp(radius, endRadius(), d);
     // The reading-hold dolly. Eases in over the hold, then hands over to the
     // lean: as the lean closes the distance it takes the dolly's share back
@@ -636,7 +694,8 @@ export function createIntro({ sectionEl, canvas, ring = null, copyEl = null, pla
     fov = lerp(fov, CAM.endFov, d);
 
     endLook.set(kilnCentre.x, FLOOR_Y, kilnCentre.y);
-    lookAt.lerpVectors(CAM.lookAtStart, CAM.lookAtRise, r);
+    lookAt.lerpVectors(CAM.lookAtStart, TALL.lookAtStart, tall);
+    lookAt.lerp(CAM.lookAtRise, r);
     lookAt.lerp(endLook, d);
 
     // The cursor's nod, eased (frame-rate independent) and faded with scroll.
@@ -650,6 +709,10 @@ export function createIntro({ sectionEl, canvas, ring = null, copyEl = null, pla
     const nodW = 1 - ease(span(q, [0, NOD.scrollFade]));
 
     camera.fov = fov;
+    // The picture moved up the screen on an upright one (see TALL).
+    const shift = tall * lerp(band.shift, TALL.holdShift, r) * (1 - d);
+    if (shift > 0) camera.setViewOffset(camera.aspect, 1, 0, shift, camera.aspect, 1);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     camera.position.set(
       lookAt.x + radius * Math.cos(elevation) * Math.cos(azimuth),
@@ -767,7 +830,7 @@ export function createIntro({ sectionEl, canvas, ring = null, copyEl = null, pla
   return {
     update,
     resize,
-    camera, renderer, scene,       // for window.__intro — inspect the camera path
+    camera, renderer, scene, TALL, // for window.__intro — inspect the camera path
     getBuilding: () => building,   // building itself is only set once the GLB loads
     ready,                         // the factory is in and drawn (splash.js waits on it)
   };

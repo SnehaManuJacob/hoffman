@@ -423,7 +423,7 @@ export function createTransform({ container, before, ring, run, terms }) {
   });
 
   // The kiln and the Drying Cycle, side by side.
-  const gTable = el(svg, 'g');
+  const gTable = el(svg, 'g', { class: 'pb8-table' });
   const tableBg = panelBg(gTable);
   const tHeads = [el(gTable, 'text', { class: 'pb8-head' }, 'The kiln'), el(gTable, 'text', { class: 'pb8-head' }, 'The Drying Cycle')];
   // [question, kiln, dryer, term index in the tray (-1: none), changed?]
@@ -439,9 +439,10 @@ export function createTransform({ container, before, ring, run, terms }) {
     const g = el(gTable, 'g');
     return {
       g, term, changed,
+      band: changed ? el(g, 'rect', { fill: PURPLE, 'fill-opacity': 0.13 }) : null,   // phone only
       rule: el(g, 'line', { stroke: 'rgba(228,224,218,0.12)', 'stroke-width': 1 }),
       q: el(g, 'text', { class: 'pb6-label' }, q),
-      k: el(g, 'text', { class: 'pb8-cell' }, k),
+      k: el(g, 'text', { class: 'pb8-cell is-kiln' }, k),
       d: el(g, 'text', { class: changed ? 'pb8-cell is-changed' : 'pb8-cell' }, d),
       tag: el(g, 'text', { class: changed ? 'pb8-tag is-changed' : 'pb8-tag' }, changed ? 'changed' : 'kept'),
     };
@@ -468,6 +469,100 @@ export function createTransform({ container, before, ring, run, terms }) {
     return g;
   });
   const qsShare = chipRow(gQs, 'F', 'observed: growers already share drying space with neighbours');
+
+  /**
+   * SVG text does not wrap. Break `str` into lines no wider than `maxW`, as
+   * tspans at (x, y); returns how many. Measured only when the words, the
+   * width or the fonts change.
+   */
+  function wrapText(node, str, maxW, x, y, lineH) {
+    const key = `${str}|${Math.round(maxW)}|${document.fonts ? document.fonts.status : ''}`;
+    if (node.wrapKey !== key) {
+      node.wrapKey = key;
+      const words = str.split(' ');
+      node.textContent = str;
+      const full = node.getComputedTextLength();
+      const breakAt = (width) => {
+        const out = []; let line = '';
+        for (const word of words) {
+          const next = line ? `${line} ${word}` : word;
+          node.textContent = next;
+          if (line && node.getComputedTextLength() > width) { out.push(line); line = word; } else line = next;
+        }
+        out.push(line);
+        return out;
+      };
+      let lines = breakAt(maxW);
+      // Balanced: the narrowest width that takes no more lines, so a last
+      // line is never one word on its own.
+      if (lines.length > 1) {
+        for (let width = full / lines.length; width < maxW; width += 4) {
+          const even = breakAt(width);
+          if (even.length === lines.length) { lines = even; break; }
+        }
+      }
+      node.textContent = '';
+      lines.forEach((l) => el(node, 'tspan', {}, l));
+    }
+    [...node.children].forEach((t, i) => {
+      t.setAttribute('x', x.toFixed(1)); t.setAttribute('y', (y + i * lineH).toFixed(1));
+    });
+    return node.children.length;
+  }
+
+  function place(node, attrs) {
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v.toFixed(1));
+  }
+
+  /**
+   * The side-by-side on a phone. Each row is as tall as its words: the
+   * question over its two answers, the same air above and below in every
+   * row, and what changed picked out by a band as well as its colour. The
+   * last row's evidence sits under the answers it is about. The air is
+   * whatever the screen can spare, so it opens up on a taller phone; on the
+   * smallest the whole table is drawn a little smaller.
+   */
+  function tableOnPhone(lay, floor) {
+    const M = 12; const PAD = 16; const HEAD = 40;
+    const TOP = 62;      // clear of the site's bar, which comes back when scrolling up
+    const LABEL = 11; const GAP = 17; const LINE = 16; const CHIP = 20;
+    const tx = M; const tw = lay.w - 2 * M;
+    const cK = tx + PAD; const cT = tx + tw - PAD;
+    const cD = tx + tw * 0.48;
+    const body = rows8.map((r, k) => {
+      const lines = Math.max(
+        wrapText(r.k, ROWS8[k][1], cD - cK - 12, cK, 0, LINE),
+        wrapText(r.d, ROWS8[k][2], cT - cD, cD, 0, LINE),
+      );
+      return LABEL + GAP + (lines - 1) * LINE + (k === rows8.length - 1 ? 2 * CHIP + 5 : 0) + 2;
+    });
+    const words = HEAD + body.reduce((a, v) => a + v, 0);
+    const air = Math.min(15, Math.max(6, (floor - TOP - words) / (2 * rows8.length)));
+    const th = words + 2 * air * rows8.length;
+    const ty = Math.max(TOP, TOP + (floor - TOP - th) / 2);
+    const k0 = Math.min(1, Math.max(0.78, (floor - TOP) / th));
+    gTable.setAttribute('transform', `translate(${(lay.w / 2 * (1 - k0)).toFixed(2)} ${(TOP * (1 - k0)).toFixed(2)}) scale(${k0.toFixed(4)})`);
+    place(tableBg, { x: tx, y: ty, width: tw, height: th });
+    place(tHeads[0], { x: cK, y: ty + 26 }); place(tHeads[1], { x: cD, y: ty + 26 });
+    let y = ty + HEAD;
+    rows8.forEach((r, k) => {
+      const h = body[k] + 2 * air;
+      place(r.rule, { x1: cK, x2: cT, y1: y, y2: y });
+      // The last band meets the panel's rounded foot: held in from it.
+      if (r.band) place(r.band, { x: tx + 5, y: y + 2, width: tw - 10, height: h - (k === rows8.length - 1 ? 7 : 4), rx: 10 });
+      const base = y + air + LABEL - 2;      // up a little: descenders hang below the last line
+      place(r.q, { x: cK, y: base }); place(r.tag, { x: cT, y: base });
+      wrapText(r.k, ROWS8[k][1], cD - cK - 12, cK, base + GAP, LINE);
+      const n = wrapText(r.d, ROWS8[k][2], cT - cD, cD, base + GAP, LINE);
+      if (k === rows8.length - 1) {
+        const under = (lines) => base + GAP + (lines - 1) * LINE + CHIP + 2;
+        const at = (c, x, cy) => c.setAttribute('transform', `translate(${x.toFixed(1)} ${cy.toFixed(1)}) scale(0.88)`);
+        at(tChips[0], cK, under(r.k.children.length));
+        at(tChips[1], cD, under(n)); at(tChips[2], cD, under(n) + CHIP);
+      }
+      y += h;
+    });
+  }
 
   // ------------------------------------------------------------------ layout
   const v3 = ring.chamberPoint(0).clone();
@@ -517,11 +612,14 @@ export function createTransform({ container, before, ring, run, terms }) {
     // column. On narrow screens the ideas are a row across the top instead.
     const trayRoom = w > 720 ? Math.min(250, w * 0.18) : 0;
     const midX = w / 2;
-    const rowW = Math.min(w * 0.7, 1040, w - 2 * (trayRoom + 24));
+    // A phone: the heater stands at the row's left end, and centred the row
+    // left it off the screen. So the row keeps to the right, clear of it.
+    const phone = w <= 720;
+    const rowW = phone ? w * 0.68 : Math.min(w * 0.7, 1040, w - 2 * (trayRoom + 24));
     const gap = rowW * 0.04;
     const bayL = (rowW - 3 * gap) / 4;
     const D = Math.max(58, Math.min(bayL * 0.6, h * 0.2));
-    const x0 = midX - rowW / 2;
+    const x0 = phone ? w - 16 - rowW : midX - rowW / 2;
     // A little above the middle: the grower and the labels under the row
     // must clear the words, which sit at the bottom left.
     const cy = h * 0.44;
@@ -571,7 +669,7 @@ export function createTransform({ container, before, ring, run, terms }) {
     // The ring's left end, for the heater before the row exists.
     const ringHeater = [minX - Math.max(80, band * 2.4), (minY + maxY) / 2 - band * 0.4];
     L = {
-      w, h, midX, loop, band, joinPts, bays, bayL, D, gap, x0, cy, top, bottom, rowPts, retPts, retJoin, ret,
+      w, h, phone, midX, loop, band, joinPts, bays, bayL, D, gap, x0, cy, top, bottom, rowPts, retPts, retJoin, ret,
       ys, heaterAt, ringHeater, supplyD, stubX, pass, exhaustX, exTop, over, leftX,
       ringBox: { minX, maxX, minY, maxY },
     };
@@ -850,6 +948,9 @@ export function createTransform({ container, before, ring, run, terms }) {
     heater.flueLabel.setAttribute('x', (fx - fw).toFixed(1));
     heater.flueLabel.setAttribute('y', (ftop + 4).toFixed(1));
     heater.flueLabel.setAttribute('text-anchor', 'end');
+    // On a phone its name would run off the left edge, and under bay 1's.
+    const named6 = lay.phone ? 'heater' : 'heater, burning husk';
+    if (heater.label.textContent !== named6) heater.label.textContent = named6;
     heater.label.setAttribute('x', hx.toFixed(1)); heater.label.setAttribute('y', (hy + hh / 2 + 18).toFixed(1));
     heater.label.style.opacity = (out * (1 - plan)).toFixed(3);
     // The fire's journey from its chamber to the heater.
@@ -908,7 +1009,7 @@ export function createTransform({ container, before, ring, run, terms }) {
         }
       }
       bayLabels[i].setAttribute('x', b.cx.toFixed(1));
-      bayLabels[i].setAttribute('y', (lay.bottom + lay.D * 0.42 + 30).toFixed(1));
+      bayLabels[i].setAttribute('y', (lay.bottom + lay.D * 0.42 + (lay.phone ? 40 : 30)).toFixed(1));
       bayLabels[i].style.opacity = (formed * (1 - 0.5 * ducts)).toFixed(3);
     });
 
@@ -972,7 +1073,7 @@ export function createTransform({ container, before, ring, run, terms }) {
     const first = legs[0][0]; const last = legs[2][legs[2].length - 1];
     // Above the supply duct's start, clear of the heater's name; and to the
     // left of the exhaust, clear of the ideas on the right.
-    airIn.setAttribute('x', (first[0] + 10).toFixed(1)); airIn.setAttribute('y', (first[1] - 14).toFixed(1));
+    airIn.setAttribute('x', (first[0] + 10).toFixed(1)); airIn.setAttribute('y', (first[1] + (lay.phone ? 20 : -14)).toFixed(1));
     airOut.setAttribute('x', (last[0] - 12).toFixed(1)); airOut.setAttribute('y', (last[1] + 4).toFixed(1));
     airOut.setAttribute('text-anchor', 'end');
     airIn.style.opacity = airOut.style.opacity = (fwd * routeA).toFixed(3);
@@ -995,7 +1096,7 @@ export function createTransform({ container, before, ring, run, terms }) {
       const r = ROLE[(i - lead + 4) % 4];
       tg.g.setAttribute('transform', `translate(${(b.x0 + 8).toFixed(1)} ${(lay.top + 8).toFixed(1)})`);
       // Measured again once the fonts have loaded (widths change with them).
-      const key = `${letters[i]}|${r.word}|${roomy}|${document.fonts ? document.fonts.status : ''}`;
+      const key = `${letters[i]}|${r.word}|${roomy}|${lay.phone}|${document.fonts ? document.fonts.status : ''}`;
       if (key !== tg.key) {
         tg.key = key;
         tg.t.textContent = letters[i];
@@ -1004,12 +1105,17 @@ export function createTransform({ container, before, ring, run, terms }) {
         const rw = tg.role.getComputedTextLength() || r.word.length * 8;
         tg.desc.setAttribute('x', (30 + rw + 7).toFixed(1));
         const dw = roomy ? (tg.desc.getComputedTextLength() || r.desc.length * 6) + 7 : 0;
-        tg.pill.setAttribute('width', (30 + rw + dw + 10).toFixed(1));
+        // A phone's bay is narrower than the word beside its letter: the pill
+        // keeps the letter, and the role goes small along the bay's foot.
+        tg.pill.setAttribute('width', (lay.phone ? 28 : 30 + rw + dw + 10).toFixed(1));
+        tg.role.setAttribute('class', lay.phone ? 'pb7-role is-small is-mid' : 'pb7-role');
+        tg.role.setAttribute('x', lay.phone ? (lay.bayL / 2 - 8).toFixed(1) : 30);
+        tg.role.setAttribute('y', lay.phone ? (lay.D - 14).toFixed(1) : 17.5);
       }
       tg.pill.setAttribute('fill', r.fill);
       tg.pill.setAttribute('stroke', r.stroke);
       tg.chip.setAttribute('stroke', r.stroke);
-      tg.role.setAttribute('fill', r.ink);
+      tg.role.setAttribute('fill', lay.phone ? '#ffffff' : r.ink);
       tg.desc.setAttribute('fill', r.ink);
       // Before a role is anyone's (until the route first runs) only the
       // letter matters; the roles come in with the route.
@@ -1020,7 +1126,7 @@ export function createTransform({ container, before, ring, run, terms }) {
     // At the row's right end, clear of the person working the open bay.
     tagsLabel.setAttribute('x', lay.bays[3].x1.toFixed(1));
     tagsLabel.setAttribute('text-anchor', 'end');
-    tagsLabel.setAttribute('y', (lay.bottom + lay.D * 0.42 + 52).toFixed(1));
+    tagsLabel.setAttribute('y', (lay.bottom + lay.D * 0.42 + (lay.phone ? 60 : 52)).toFixed(1));
     tagsLabel.style.opacity = bump(T6.TITLE[1], T6.TITLE[1] + 12, T6.C2[0], T6.C2[0] + 12, s).toFixed(3);
     // The grower. Every step starts with them: at the lead bay, a nut in
     // hand, testing it the way growers do. Only when it passes do the
@@ -1039,7 +1145,11 @@ export function createTransform({ container, before, ring, run, terms }) {
     // Clear of the supply duct and the bay's corner: in from the bay's
     // left edge and well below the duct. (The trigger beat below uses the
     // same place, GROWER_X / GROWER_Y.)
-    const px = pb.x0 + GROWER_X;
+    // On a phone there is only room for the words beside the grower if they
+    // stand further left; at the right-hand bays the words go to their left.
+    const growerX = lay.phone ? -20 : GROWER_X;
+    const px = pb.x0 + growerX;
+    const wordsLeft = lay.phone && px > lay.w * 0.55;
     const atBayY = lay.bottom + lay.D * 0.42 + GROWER_Y; const heapY = atBayY + 36;
     // Up to the bay and back down to the heap, once a trip.
     // Standing still at the bay: movement here only distracted.
@@ -1074,12 +1184,14 @@ export function createTransform({ container, before, ring, run, terms }) {
     personLabel2.setAttribute('x', (px + 30).toFixed(1)); personLabel2.setAttribute('y', (py - 4).toFixed(1));
     personLabel.style.opacity = personLabel2.style.opacity = pA.toFixed(3);
     // Beside the grower, out of the way of the walk.
-    personLabel.setAttribute('x', (px + 30).toFixed(1)); personLabel.setAttribute('y', (atBayY - 22).toFixed(1));
+    const sayX = wordsLeft ? px - 16 : px + 30;
+    personLabel.setAttribute('text-anchor', wordsLeft ? 'end' : 'start');
+    personLabel.setAttribute('x', sayX.toFixed(1)); personLabel.setAttribute('y', (atBayY - 22).toFixed(1));
     personLabel2.setAttribute('x', (px + 30).toFixed(1)); personLabel2.setAttribute('y', (atBayY - 4).toFixed(1));
     tick.setAttribute('transform', `translate(${(px + 18).toFixed(1)} ${(py - 52).toFixed(1)})`);
     tick.style.opacity = (pA * passed * (checking || st.t < PH.UNLOAD[0] ? 1 : 0)).toFixed(3);
     // Its evidence: the test is observed (F); acting on it is proposed (A).
-    personChip.setAttribute('transform', `translate(${(px + 30).toFixed(1)} ${(py - 2).toFixed(1)})`);
+    personChip.setAttribute('transform', `translate(${(wordsLeft ? px - 162 : px + 30).toFixed(1)} ${(py - 2).toFixed(1)})`);
     personChip.style.opacity = (pA * (checking ? 1 : 0)).toFixed(3);
 
     // ---- 7. the name
@@ -1102,11 +1214,14 @@ export function createTransform({ container, before, ring, run, terms }) {
     // grower runs a short way along the ground and crosses nothing: the
     // socket on the box's left (the grower's side), the clock on its right.
     const atBay = lay.bottom + lay.D * 0.42 + GROWER_Y;
-    const gx = lay.bays[1].x0 + GROWER_X;
+    const gx = lay.bays[1].x0 + growerX;
     const bw = 200; const bh = 42;
     // Level with the grower, past their words, and clear of the slip of
     // words at the bottom left.
-    const bx = Math.max(gx + 240, lay.bays[2].x0); const by = atBay + 14;
+    // On a phone there is no room there: the box goes above the dryer, its
+    // socket on its right, and the wire runs up the screen's right edge.
+    const bx = lay.phone ? lay.w / 2 - bw / 2 - 20 : Math.max(gx + 240, lay.bays[2].x0);
+    const by = lay.phone ? Math.max(136, lay.over - 86) : atBay + 14;
     const bcx = bx + bw / 2;
     tBox.setAttribute('x', bx.toFixed(1)); tBox.setAttribute('y', (by - bh / 2).toFixed(1));
     tBox.setAttribute('width', bw); tBox.setAttribute('height', bh);
@@ -1125,13 +1240,18 @@ export function createTransform({ container, before, ring, run, terms }) {
     clockWire.setAttribute('d', `M${(bx + bw).toFixed(1)} ${by.toFixed(1)} H${(ccx - 24).toFixed(1)}`);
     clockWire.style.display = 'none';
     // The socket: a short stub out of the box's left side, open at its end.
-    const sx1 = bx - 34;
-    socket.setAttribute('d', `M${bx} ${by.toFixed(1)} H${(sx1 + 6).toFixed(1)}`);
+    const sx1 = lay.phone ? bx + bw + 34 : bx - 34;
+    socket.setAttribute('d', lay.phone
+      ? `M${bx + bw} ${by.toFixed(1)} H${(sx1 - 6).toFixed(1)}`
+      : `M${bx} ${by.toFixed(1)} H${(sx1 + 6).toFixed(1)}`);
     socketEnd.setAttribute('cx', sx1.toFixed(1)); socketEnd.setAttribute('cy', by.toFixed(1));
     socketLabel.setAttribute('x', bx.toFixed(1)); socketLabel.setAttribute('y', (by + bh / 2 + 20).toFixed(1));
     socketLabel.style.opacity = (1 - plugged).toFixed(3);
     // The wire into it, from the grower, below their words.
-    const wire = [[gx + 8, by], [sx1, by]];
+    const ground = atBay + 14; const edge = lay.w - 7;
+    const wire = lay.phone
+      ? [[gx + 8, ground], [edge, ground], [edge, by], [sx1, by]]
+      : [[gx + 8, by], [sx1, by]];
     const wireLen = wireLength(wire);
     plug.setAttribute('d', d(wire));
     plug.setAttribute('stroke-dasharray', `${wireLen.toFixed(1)} ${wireLen.toFixed(1)}`);
@@ -1180,19 +1300,23 @@ export function createTransform({ container, before, ring, run, terms }) {
     gBars.style.visibility = barsA > 0 ? 'visible' : 'hidden';
     gBars.style.opacity = barsA.toFixed(3);
     if (barsA > 0) {
-      const pw = Math.min(520, lay.w * 0.42); const RH = 60; const ph = 64 + BAR_ROWS.length * RH;
+      // On a phone each row's name goes over its bar, not beside it.
+      const ph1 = lay.phone;
+      const pw = ph1 ? lay.w - 32 : Math.min(520, lay.w * 0.42); const RH = ph1 ? 54 : 60; const ph = (ph1 ? 48 : 64) + BAR_ROWS.length * RH;
       const narrow = lay.w < 760;
       const at = beside(T6.BARS[0] - 6, T6.RAIN_OUT[1], pw, ph);
       const bx = at ? at.x : narrow ? 16 : lay.w - pw - Math.max(24, lay.w * 0.04);
       const byy = at ? at.y : narrow ? 112 : lay.h - ph - Math.max(40, lay.h * 0.08);
       for (const [k, v] of Object.entries({ x: bx, y: byy, width: pw, height: ph })) barsBg.setAttribute(k, v.toFixed(1));
-      barsTitle.setAttribute('x', (bx + 20).toFixed(1)); barsTitle.setAttribute('y', (byy + 32).toFixed(1));
-      const tx = bx + 150; const tw = pw - 170;
+      barsTitle.setAttribute('x', (bx + 20).toFixed(1)); barsTitle.setAttribute('y', (byy + (ph1 ? 26 : 32)).toFixed(1));
+      // It lies over the drying cycle's name there, so it has to be solid.
+      barsBg.setAttribute('fill', ph1 ? '#1d1915' : 'rgba(29,25,21,0.78)');
+      const tx = ph1 ? bx + 20 : bx + 150; const tw = ph1 ? pw - 40 : pw - 170;
       const per = tw / 45;                                   // one scale: 45 days is the whole track
       bars.forEach((b, k) => {
-        const y = byy + 62 + k * RH;
+        const y = byy + (ph1 ? 58 : 62) + k * RH;
         const grow = smooth(T6.BARS[0] + k * 14, T6.BARS[0] + k * 14 + 16, s);
-        b.label.setAttribute('x', (bx + 20).toFixed(1)); b.label.setAttribute('y', (y + 9).toFixed(1));
+        b.label.setAttribute('x', (bx + 20).toFixed(1)); b.label.setAttribute('y', (ph1 ? y - 9 : y + 9).toFixed(1));
         b.track.setAttribute('x', tx.toFixed(1)); b.track.setAttribute('y', y.toFixed(1)); b.track.setAttribute('width', tw.toFixed(1));
         b.fill.setAttribute('x', tx.toFixed(1)); b.fill.setAttribute('y', y.toFixed(1));
         b.fill.setAttribute('width', Math.max(0.01, b.to * per * grow).toFixed(1));
@@ -1201,9 +1325,11 @@ export function createTransform({ container, before, ring, run, terms }) {
           b.rangeFill.setAttribute('x', (tx + b.to * per).toFixed(1)); b.rangeFill.setAttribute('y', y.toFixed(1));
           b.rangeFill.setAttribute('width', Math.max(0.01, (b.range - b.to) * per * rg).toFixed(1));
         }
-        b.note.setAttribute('x', tx.toFixed(1)); b.note.setAttribute('y', (y + 26).toFixed(1));
+        b.note.setAttribute('x', tx.toFixed(1)); b.note.setAttribute('y', (y + (ph1 ? 24 : 26)).toFixed(1));
         // Its evidence on a line of its own, under the note.
+        // (Not on a phone: the words' own slip, just below, carries the same two.)
         b.chip.setAttribute('transform', `translate(${tx.toFixed(1)} ${(y + 46).toFixed(1)})`);
+        b.chip.style.display = ph1 ? 'none' : '';
         b.g.style.opacity = smooth(T6.BARS[0] + k * 14 - 4, T6.BARS[0] + k * 14 + 6, s).toFixed(3);
       });
     }
@@ -1213,52 +1339,66 @@ export function createTransform({ container, before, ring, run, terms }) {
     gTable.style.opacity = tableA.toFixed(3);
     let rowNow = -1;
     if (tableA > 0) {
-      const tw = Math.min(900, lay.w - 48); const rh = 44; const th = 74 + ROWS8.length * rh + 40;
-      const tx = (lay.w - tw) / 2; const ty = Math.max(96, lay.h * 0.4 - th / 2);
-      for (const [k, v] of Object.entries({ x: tx, y: ty, width: tw, height: th })) tableBg.setAttribute(k, v.toFixed(1));
-      const cQ = tx + 24; const cK = tx + tw * 0.26; const cD = tx + tw * 0.56; const cT = tx + tw - 24;
-      tHeads[0].setAttribute('x', cK.toFixed(1)); tHeads[1].setAttribute('x', cD.toFixed(1));
-      tHeads.forEach((t) => t.setAttribute('y', (ty + 40).toFixed(1)));
+      const tp = lay.phone;
       const per = (T6.ROWS[1] - T6.ROWS[0]) / ROWS8.length;
+      const chipA = smooth(T6.ROWS[1] - 6, T6.ROWS[1] + 6, s);
       rows8.forEach((r, k) => {
-        const y = ty + 74 + k * rh;
         const a = smooth(T6.ROWS[0] + k * per, T6.ROWS[0] + k * per + 8, s);
         if (s >= T6.ROWS[0] + k * per) rowNow = k;
         r.g.style.opacity = a.toFixed(3);
         r.g.setAttribute('transform', `translate(0 ${((1 - a) * 8).toFixed(1)})`);
-        r.rule.setAttribute('x1', cQ.toFixed(1)); r.rule.setAttribute('x2', cT.toFixed(1));
-        r.rule.setAttribute('y1', (y - 18).toFixed(1)); r.rule.setAttribute('y2', (y - 18).toFixed(1));
-        r.q.setAttribute('x', cQ.toFixed(1)); r.q.setAttribute('y', (y + 4).toFixed(1));
-        r.k.setAttribute('x', cK.toFixed(1)); r.k.setAttribute('y', (y + 4).toFixed(1));
-        r.d.setAttribute('x', cD.toFixed(1)); r.d.setAttribute('y', (y + 4).toFixed(1));
-        r.tag.setAttribute('x', cT.toFixed(1)); r.tag.setAttribute('y', (y + 4).toFixed(1));
+        if (r.band) r.band.style.display = tp ? '' : 'none';
       });
-      // The changed row's evidence, under it.
-      const yc = ty + 74 + (ROWS8.length - 1) * rh + 26;
-      const chipA = smooth(T6.ROWS[1] - 6, T6.ROWS[1] + 6, s);
-      tChips[0].setAttribute('transform', `translate(${cK.toFixed(1)} ${yc.toFixed(1)})`);
-      tChips[1].setAttribute('transform', `translate(${cD.toFixed(1)} ${yc.toFixed(1)})`);
-      tChips[2].setAttribute('transform', `translate(${(cD + 170).toFixed(1)} ${yc.toFixed(1)})`);
       tChips.forEach((c) => { c.style.opacity = chipA.toFixed(3); });
+      tableBg.setAttribute('fill', tp ? 'rgba(29,25,21,0.95)' : 'rgba(29,25,21,0.78)');
+      if (tp) {
+        // The words' slip is below: the table has the room above it.
+        const floor = beside(T6.TABLE[0], T6.TABLE_OUT[1], lay.w, 0)?.y ?? lay.h * 0.74;
+        tableOnPhone(lay, floor);
+      } else {
+        gTable.removeAttribute('transform');
+        const tw = Math.min(900, lay.w - 48); const rh = 44; const th = 74 + ROWS8.length * rh + 40;
+        const tx = (lay.w - tw) / 2; const ty = Math.max(96, lay.h * 0.4 - th / 2);
+        place(tableBg, { x: tx, y: ty, width: tw, height: th });
+        const cQ = tx + 24; const cK = tx + tw * 0.26; const cD = tx + tw * 0.56; const cT = tx + tw - 24;
+        place(tHeads[0], { x: cK, y: ty + 40 }); place(tHeads[1], { x: cD, y: ty + 40 });
+        rows8.forEach((r, k) => {
+          const y = ty + 74 + k * rh;
+          place(r.rule, { x1: cQ, x2: cT, y1: y - 18, y2: y - 18 });
+          place(r.q, { x: cQ, y: y + 4 });
+          wrapText(r.k, ROWS8[k][1], 1e4, cK, y + 4, 14);
+          wrapText(r.d, ROWS8[k][2], 1e4, cD, y + 4, 14);
+          place(r.tag, { x: cT, y: y + 4 });
+        });
+        // The changed row's evidence, under it.
+        const yc = ty + 74 + (ROWS8.length - 1) * rh + 26;
+        [cK, cD, cD + 170].forEach((x, k) => {
+          tChips[k].setAttribute('transform', `translate(${x.toFixed(1)} ${yc.toFixed(1)})`);
+        });
+      }
     }
 
     // The questions still open, one at a time.
     gQs.style.visibility = qsA > 0 ? 'visible' : 'hidden';
     gQs.style.opacity = qsA.toFixed(3);
     if (qsA > 0) {
-      const qw = Math.min(760, lay.w - 48); const rh = 40; const qh = 80 + QS.length * rh + 40;
-      const qx = (lay.w - qw) / 2; const qy = Math.max(96, lay.h * 0.4 - qh / 2);
+      const qp = lay.phone;
+      const qw = Math.min(760, lay.w - (qp ? 24 : 48)); const rh = qp ? 52 : 40; const qh = 80 + QS.length * rh + (qp ? 24 : 40);
+      const qx = (lay.w - qw) / 2; const qy = qp ? 104 : Math.max(96, lay.h * 0.4 - qh / 2);
       for (const [k, v] of Object.entries({ x: qx, y: qy, width: qw, height: qh })) qsBg.setAttribute(k, v.toFixed(1));
       qsTitle.setAttribute('x', (qx + 24).toFixed(1)); qsTitle.setAttribute('y', (qy + 40).toFixed(1));
-      qsChip.setAttribute('transform', `translate(${(qx + 190).toFixed(1)} ${(qy + 37).toFixed(1)})`);
+      qsChip.setAttribute('transform', `translate(${(qx + (qp ? 176 : 190)).toFixed(1)} ${(qy + 37).toFixed(1)})`);
       const per = (T6.QROWS[1] - T6.QROWS[0]) / QS.length;
       qs.forEach((g, k) => {
         const a = smooth(T6.QROWS[0] + k * per, T6.QROWS[0] + k * per + 8, s);
+        wrapText(g.lastElementChild, QS[k], qp ? qw - 64 : 1e4, 26, 2, 17);
         g.style.opacity = a.toFixed(3);
         g.setAttribute('transform', `translate(${(qx + 24).toFixed(1)} ${(qy + 84 + k * rh + (1 - a) * 8).toFixed(1)})`);
       });
       const shareA = smooth(T6.QROWS[1] - 4, T6.QROWS[1] + 6, s);
-      qsShare.setAttribute('transform', `translate(${(qx + 50).toFixed(1)} ${(qy + 84 + (QS.length - 1) * rh + 22).toFixed(1)})`);
+      qsShare.setAttribute('transform', `translate(${(qx + 50).toFixed(1)} ${(qy + 84 + (QS.length - 1) * rh + (qp ? 44 : 22)).toFixed(1)})`);
+      const shareWords = qp ? 'observed: growers share space' : 'observed: growers already share drying space with neighbours';
+      if (qsShare.lastElementChild.textContent !== shareWords) qsShare.lastElementChild.textContent = shareWords;
       qsShare.style.opacity = shareA.toFixed(3);
     }
 
